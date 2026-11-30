@@ -1,6 +1,6 @@
 import { ArrowDownToLine, Check } from "lucide-react";
 import type { Track } from "@/types";
-import { useLibrary } from "@/context/LibraryContext";
+import { isLocalTrack, useLibrary } from "@/context/LibraryContext";
 import { cn } from "@/utils/cn";
 
 export function DownloadButton({ track, className, label }: { track: Track; className?: string; label?: boolean }) {
@@ -8,6 +8,7 @@ export function DownloadButton({ track, className, label }: { track: Track; clas
   const done = isDownloaded(track.id);
   const pct = progress[track.id];
   const busy = pct !== undefined;
+  if (isLocalTrack(track.id)) return null; // las canciones propias no se "descargan"
 
   const base = "relative grid h-9 place-items-center rounded-full transition hover:bg-white/10 active:scale-90";
   return (

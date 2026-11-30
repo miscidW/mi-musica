@@ -4,6 +4,8 @@ import type { Track } from "@/types";
 import { searchTracks, trendingTracks } from "@/lib/api";
 import { RowSkeleton, TrackList } from "@/components/TrackRow";
 import { usePlayer } from "@/context/PlayerContext";
+import { YouTubeSearch, type YTRequest } from "@/views/YouTubeSearch";
+import { cn } from "@/utils/cn";
 
 const GENRES = [
   { name: "Latin", label: "Latino", color: "from-orange-500 to-rose-600", emoji: "💃" },
@@ -35,6 +37,8 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
   const [genre, setGenre] = useState<(typeof GENRES)[number] | null>(null);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [searched, setSearched] = useState("");
+  const [mode, setMode] = useState<"standard" | "youtube">("standard");
+  const [ytReq, setYtReq] = useState<YTRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { playQueue } = usePlayer();
 
@@ -50,6 +54,7 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
 
   // Búsqueda con retardo
   useEffect(() => {
+    if (mode !== "standard") return;
     const q = query.trim();
     if (!q) {
       if (!genre) setResults([]);
@@ -79,7 +84,15 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
       ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, mode]);
+
+  const submitYouTube = () => {
+    const q = query.trim();
+    if (!q) return;
+    saveRecent(q);
+    setYtReq((r) => ({ q, n: (r?.n ?? 0) + 1 }));
+    inputRef.current?.blur();
+  };
 
   const openGenre = (g: (typeof GENRES)[number]) => {
     setQuery("");
@@ -112,6 +125,10 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && query.trim()) {
+                if (mode === "youtube") {
+                  submitYouTube();
+                  return;
+                }
                 saveRecent(query.trim());
                 (e.target as HTMLInputElement).blur();
               }
@@ -127,9 +144,27 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
             </button>
           )}
         </div>
+        <div className="mt-3 flex gap-2">
+          {(
+            [
+              ["standard", "Estándar"],
+              ["youtube", "YouTube"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setMode(k)}
+              className={cn("rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide transition", mode === k ? "bg-fuchsia-500 text-white" : "border border-white/15 text-zinc-300 hover:bg-white/10")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {showBrowse && (
+      {mode === "youtube" && <YouTubeSearch query={query} request={ytReq} onSubmit={submitYouTube} />}
+
+      {mode === "standard" && showBrowse && (
         <div className="space-y-8">
           {recent.length > 0 && (
             <section>
@@ -169,7 +204,7 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
         </div>
       )}
 
-      {!showBrowse && (
+      {mode === "standard" && !showBrowse && (
         <div>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold">{genre && !query ? `Lo mejor de ${genre.label}` : searched ? `Resultados para “${searched}”` : "Buscando…"}</h2>
@@ -188,6 +223,15 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
               <p className="text-4xl">🔍</p>
               <p className="mt-3 font-semibold">No encontramos “{searched || query}”</p>
               <p className="text-sm text-zinc-400">Prueba con otro nombre de canción o artista.</p>
+              <button
+                onClick={() => {
+                  setMode("youtube");
+                  setYtReq((r) => ({ q: (searched || query).trim(), n: (r?.n ?? 0) + 1 }));
+                }}
+                className="mt-5 rounded-full bg-fuchsia-500 px-6 py-2.5 text-sm font-semibold transition hover:bg-fuchsia-400 active:scale-95"
+              >
+                Buscar también en YouTube
+              </button>
             </div>
           ) : (
             <TrackList tracks={results} />

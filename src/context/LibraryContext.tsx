@@ -15,12 +15,35 @@ interface LibraryCtx {
   remove: (id: string) => Promise<void>;
   getOfflineUrl: (id: string) => Promise<string | null>;
   saveToDevice: (t: Track) => Promise<void>;
+  importFiles: (files: File[]) => Promise<void>;
   totalSize: number;
   ready: boolean;
 }
 
 const Ctx = createContext<LibraryCtx>(null!);
 export const useLibrary = () => useContext(Ctx);
+
+export const isLocalTrack = (id: string) => id.startsWith("local:");
+
+// Duración de un archivo de audio (en segundos), leyendo sus metadatos
+function audioDuration(f: Blob): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(f);
+    const a = new Audio();
+    let done = false;
+    const finish = (d: number) => {
+      if (done) return;
+      done = true;
+      URL.revokeObjectURL(url);
+      resolve(isFinite(d) ? Math.round(d) : 0);
+    };
+    a.preload = "metadata";
+    a.onloadedmetadata = () => finish(a.duration);
+    a.onerror = () => finish(0);
+    setTimeout(() => finish(0), 6000);
+    a.src = url;
+  });
+}
 
 function loadFavs(): Track[] {
   try {
@@ -178,6 +201,36 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  // Subir canciones propias desde el dispositivo (se guardan aquí, sin internet)
+  const importFiles = useCallback(async (files: File[]) => {
+    const audio = files.filter((f) => f.type.startsWith("audio/") || /\.(mp3|m4a|aac|wav|ogg|opus|flac|webm|mp4)$/i.test(f.name));
+    if (!audio.length) {
+      toast("Elige archivos de audio (MP3, M4A, WAV…)", "error");
+      return;
+    }
+    navigator.storage?.persist?.();
+    let ok = 0;
+    for (const f of audio) {
+      try {
+        const id = `local:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+        const base = f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim() || "Sin título";
+        const m = base.match(/^(.+?)\s+-\s+(.+)$/);
+        const artist = m ? m[1].trim() : "Mis archivos";
+        const title = m ? m[2].trim() : base;
+        const duration = await audioDuration(f);
+        const track: Track = { id, title, artist, duration, genre: "Mis archivos", streamUrl: "" };
+        const savedAt = Date.now();
+        await saveDownload({ id, track, size: f.size, savedAt }, f);
+        setDownloads((prev) => [{ track, size: f.size, savedAt }, ...prev]);
+        ok++;
+      } catch {
+        /* se omite este archivo */
+      }
+    }
+    if (ok) toast(ok === 1 ? "Canción añadida a Mis archivos" : `${ok} canciones añadidas a Mis archivos`, "ok");
+    else toast("No se pudieron guardar los archivos", "error");
+  }, []);
+
   const totalSize = useMemo(() => downloads.reduce((s, d) => s + d.size, 0), [downloads]);
 
   const value = useMemo<LibraryCtx>(
@@ -192,10 +245,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       remove,
       getOfflineUrl,
       saveToDevice,
+      importFiles,
       totalSize,
       ready,
     }),
-    [downloads, favorites, progress, downloadedIds, favIds, toggleFavorite, download, remove, getOfflineUrl, saveToDevice, totalSize, ready]
+    [downloads, favorites, progress, downloadedIds, favIds, toggleFavorite, download, remove, getOfflineUrl, saveToDevice, importFiles, totalSize, ready]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

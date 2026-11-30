@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Heart, ListPlus, ListStart, MoreVertical, Pause, Play, Save, Trash2 } from "lucide-react";
 import type { Track } from "@/types";
 import { usePlayer } from "@/context/PlayerContext";
-import { useLibrary } from "@/context/LibraryContext";
+import { isLocalTrack, useLibrary } from "@/context/LibraryContext";
 import { formatPlays, formatTime } from "@/lib/format";
 import { Cover } from "./Cover";
 import { DownloadButton } from "./DownloadButton";
@@ -58,7 +58,7 @@ export function TrackRow({ track, list, index }: { track: Track; list: Track[]; 
         >
           <Heart className={cn("h-5 w-5", fav && "fill-current")} />
         </button>
-        <DownloadButton track={track} />
+        {!isLocalTrack(track.id) && <DownloadButton track={track} />}
         <div className="relative" ref={ref}>
           <button onClick={() => setMenu((m) => !m)} aria-label="Más opciones" className="grid h-9 w-9 place-items-center rounded-full transition hover:bg-white/10">
             <MoreVertical className="h-5 w-5" />
@@ -76,7 +76,7 @@ export function TrackRow({ track, list, index }: { track: Track; list: Track[]; 
               </MenuItem>
               {isDownloaded(track.id) && (
                 <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onClick={() => (remove(track.id), setMenu(false))}>
-                  Eliminar descarga
+                  {isLocalTrack(track.id) ? "Quitar de Mis archivos" : "Eliminar descarga"}
                 </MenuItem>
               )}
             </div>

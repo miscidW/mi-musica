@@ -2,7 +2,7 @@
 // La clave se puede pegar dentro de la app (se guarda en este dispositivo)
 // o dejarla fija aquí abajo. Si la dejas fija, restríngela en Google Cloud a
 // "Sitios web (HTTP referrer)": https://miscidw.github.io/*
-const DEFAULT_KEY = "";
+const DEFAULT_KEY = "AIzaSyC0yCbqpuq_SeCWarm7kLBUNClstjciAtk";
 
 const KEY_STORAGE = "mm:ytkey";
 

@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: #09090b;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+.mm-noscroll {
+  scrollbar-width: none;
+}
+.mm-noscroll::-webkit-scrollbar {
+  display: none;
+}
+
+#main {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+/* Barra de rango personalizada */
+.mm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.mm-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #e879f9 var(--p, 0%), rgba(255, 255, 255, 0.15) var(--p, 0%));
+}
+.mm-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.mm-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #e879f9;
+}
+.mm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 14px;
+  width: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s;
+}
+.mm-range::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.mm-range:hover::-webkit-slider-thumb,
+.mm-range:active::-webkit-slider-thumb {
+  transform: scale(1.3);
+}
+
+@keyframes mm-eq {
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: 16px;
+  }
+}
+.mm-eq {
+  height: 4px;
+  animation: mm-eq 0.9s ease-in-out infinite;
+}
+
+@keyframes mm-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mm-pop {
+  animation: mm-pop 0.18s ease-out;
+}
+
+@keyframes mm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mm-spin-slow {
+  border-radius: 9999px !important;
+  animation: mm-spin 12s linear infinite;
+}

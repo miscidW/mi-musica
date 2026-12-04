@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Heart, ListPlus, ListStart, MoreVertical, Pause, Play, Save, Trash2 } from "lucide-react";
+import { Film, Heart, ListPlus, ListStart, MoreVertical, Pause, Play, Save, Trash2 } from "lucide-react";
 import type { Track } from "@/types";
 import { usePlayer } from "@/context/PlayerContext";
 import { isLocalTrack, useLibrary } from "@/context/LibraryContext";
@@ -7,6 +7,8 @@ import { formatPlays, formatTime } from "@/lib/format";
 import { Cover } from "./Cover";
 import { DownloadButton } from "./DownloadButton";
 import { Equalizer } from "./Equalizer";
+import { removeAnim, setAnim, useAnim } from "@/lib/anim";
+import { toast } from "@/lib/toast";
 import { cn } from "@/utils/cn";
 
 export function TrackRow({ track, list, index }: { track: Track; list: Track[]; index?: number }) {
@@ -14,6 +16,8 @@ export function TrackRow({ track, list, index }: { track: Track; list: Track[]; 
   const { isFavorite, toggleFavorite, saveToDevice, isDownloaded, remove } = useLibrary();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const animInput = useRef<HTMLInputElement>(null);
+  const anim = useAnim(track.id);
   const active = current?.id === track.id;
   const fav = isFavorite(track.id);
 
@@ -49,6 +53,26 @@ export function TrackRow({ track, list, index }: { track: Track; list: Track[]; 
           {track.plays ? <span className="text-zinc-600"> · {formatPlays(track.plays)} reproducciones</span> : null}
         </p>
       </div>
+      {isLocalTrack(track.id) && (
+        <input
+          ref={animInput}
+          type="file"
+          accept="image/*,video/*"
+          className="hidden"
+          onClick={(e) => e.stopPropagation()}
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            try {
+              const ok = await setAnim(track.id, f);
+              toast(ok ? "Animación puesta" : "Elige una imagen, GIF o video", ok ? "ok" : "error");
+            } catch {
+              toast("No se pudo guardar la animación", "error");
+            }
+          }}
+        />
+      )}
       <span className="hidden w-12 text-right text-sm tabular-nums text-zinc-500 md:block">{formatTime(track.duration)}</span>
       <div className="flex items-center text-zinc-300" onClick={(e) => e.stopPropagation()}>
         <button
@@ -74,6 +98,16 @@ export function TrackRow({ track, list, index }: { track: Track; list: Track[]; 
               <MenuItem icon={<Save className="h-4 w-4" />} onClick={() => (saveToDevice(track), setMenu(false))}>
                 Guardar MP3 en el dispositivo
               </MenuItem>
+              {isLocalTrack(track.id) && (
+                <MenuItem icon={<Film className="h-4 w-4" />} onClick={() => (animInput.current?.click(), setMenu(false))}>
+                  {anim ? "Cambiar animación" : "Poner animación (imagen, GIF o video)"}
+                </MenuItem>
+              )}
+              {isLocalTrack(track.id) && anim && (
+                <MenuItem icon={<Trash2 className="h-4 w-4" />} onClick={() => (removeAnim(track.id), setMenu(false))}>
+                  Quitar animación
+                </MenuItem>
+              )}
               {isDownloaded(track.id) && (
                 <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onClick={() => (remove(track.id), setMenu(false))}>
                   {isLocalTrack(track.id) ? "Quitar de Mis archivos" : "Eliminar descarga"}

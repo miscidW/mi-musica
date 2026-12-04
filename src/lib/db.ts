@@ -53,11 +53,33 @@ export async function getBlob(id: string): Promise<Blob | null> {
   return row?.blob ?? null;
 }
 
+export async function putBlob(id: string, blob: Blob) {
+  const db = await open();
+  const tx = db.transaction(BLOBS, "readwrite");
+  tx.objectStore(BLOBS).put({ id, blob });
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export async function deleteBlob(id: string) {
+  const db = await open();
+  const tx = db.transaction(BLOBS, "readwrite");
+  tx.objectStore(BLOBS).delete(id);
+  await new Promise<void>((resolve) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
 export async function deleteDownload(id: string) {
   const db = await open();
   const tx = db.transaction([META, BLOBS], "readwrite");
   tx.objectStore(META).delete(id);
   tx.objectStore(BLOBS).delete(id);
+  tx.objectStore(BLOBS).delete("anim:" + id);
   await new Promise<void>((resolve) => {
     tx.oncomplete = () => resolve();
   });

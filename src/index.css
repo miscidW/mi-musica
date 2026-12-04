@@ -118,3 +118,11 @@ button {
   border-radius: 9999px !important;
   animation: mm-spin 12s linear infinite;
 }
+
+@keyframes mm-pan {
+  from { transform: scale(1.4) translateX(-9%); }
+  to { transform: scale(1.4) translateX(9%); }
+}
+.mm-pan {
+  animation: mm-pan 6s ease-in-out infinite alternate;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlayer } from "@/context/PlayerContext";
-import { fetchLyrics, type Lyrics } from "@/lib/lyrics";
+import { fetchLyrics, searchLyrics, type Lyrics } from "@/lib/lyrics";
 import { cn } from "@/utils/cn";
 
 export function LyricsPanel() {
@@ -10,7 +10,24 @@ export function LyricsPanel() {
   const [active, setActive] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
+  const [manual, setManual] = useState("");
+  const [busy, setBusy] = useState(false);
   const id = current?.id;
+
+  const manualSearch = async () => {
+    const q = manual.trim();
+    if (!q) return;
+    setBusy(true);
+    try {
+      const l = await searchLyrics(q, current?.duration || 0);
+      setLyrics(l);
+      setActive(-1);
+      setStatus(l ? "ok" : "none");
+    } catch {
+      setStatus("error");
+    }
+    setBusy(false);
+  };
 
   useEffect(() => {
     if (!current) return;
@@ -77,7 +94,25 @@ export function LyricsPanel() {
   return (
     <div ref={box} className="relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-3xl bg-black/30 px-5 py-6 backdrop-blur [scrollbar-width:none]">
       {msg ? (
-        <p className="grid h-full place-items-center text-center text-zinc-400">{msg}</p>
+        <div className="grid h-full place-items-center text-center">
+          <div className="w-full">
+            <p className="text-zinc-400">{msg}</p>
+            {status !== "loading" && (
+              <div className="mx-auto mt-5 flex max-w-xs flex-col gap-2">
+                <input
+                  value={manual}
+                  onChange={(e) => setManual(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && manualSearch()}
+                  placeholder="Artista y canción, ej: Bad Bunny Tití"
+                  className="rounded-full border border-white/10 bg-white/10 px-4 py-2.5 text-sm outline-none focus:border-fuchsia-400/60"
+                />
+                <button onClick={manualSearch} disabled={busy || !manual.trim()} className="rounded-full bg-fuchsia-500 px-5 py-2 text-sm font-semibold disabled:opacity-40">
+                  {busy ? "Buscando…" : "Buscar letra"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="pb-[40%] pt-[30%]">
           {lyrics?.lines.map((l, i) => (

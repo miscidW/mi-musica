@@ -37,9 +37,46 @@ async function query(params: Record<string, string>, signal?: AbortSignal): Prom
   return Array.isArray(j) ? j : [];
 }
 
+function norm(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function score(it: any, title: string, duration: number): number {
+  const tw = new Set(norm(title).split(" ").filter(Boolean));
+  const iw = norm(it.trackName || "").split(" ").filter(Boolean);
+  const common = iw.filter((w) => tw.has(w)).length;
+  const sim = common / Math.max(1, Math.max(tw.size, iw.length));
+  const dur = duration ? Math.min(60, Math.abs((it.duration || 0) - duration)) / 60 : 0;
+  return sim * 3 - dur + (it.syncedLyrics ? 0.5 : 0);
+}
+
+function build(items: any[], title: string, duration: number): Lyrics | null {
+  const usable = items.filter((i) => i.syncedLyrics || i.plainLyrics);
+  usable.sort((x, y) => score(y, title, duration) - score(x, title, duration));
+  const best = usable[0];
+  if (!best) return null;
+  if (best.syncedLyrics) {
+    const lines = parseLrc(best.syncedLyrics);
+    if (lines.length) return { lines, synced: true };
+  }
+  if (best.plainLyrics) return { lines: String(best.plainLyrics).split("\n").map((text) => ({ t: -1, text: text.trim() })), synced: false };
+  return null;
+}
+
+// Búsqueda libre (la usa el cuadro "Buscar letra")
+export async function searchLyrics(q: string, duration = 0, signal?: AbortSignal): Promise<Lyrics | null> {
+  return build(await query({ q }, signal), q, duration);
+}
+
 export async function fetchLyrics(title: string, artist: string, duration: number, signal?: AbortSignal): Promise<Lyrics | null> {
-  const t = clean(title);
-  const a = artist === "Mis archivos" ? "" : clean(artist);
+  let t = clean(title);
+  let a = artist === "Mis archivos" ? "" : clean(artist);
+  // "Artista - Canción" dentro del título
+  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) {
+    a = m[1].trim();
+    t = m[2].trim();
+  }
   const key = `${a}|${t}`.toLowerCase();
   if (mem.has(key)) return mem.get(key)!;
   try {
@@ -53,24 +90,22 @@ export async function fetchLyrics(title: string, artist: string, duration: numbe
     /* sin caché */
   }
 
-  let items = await query(a ? { track_name: t, artist_name: a } : { q: t }, signal);
-  if (!items.length) items = await query({ q: `${a} ${t}`.trim() }, signal);
-  const usable = items.filter((i) => i.syncedLyrics || i.plainLyrics);
-  // Preferir letra sincronizada y la duración más parecida
-  usable.sort((x, y) => {
-    const sx = x.syncedLyrics ? 0 : 1000;
-    const sy = y.syncedLyrics ? 0 : 1000;
-    return sx + Math.abs((x.duration || 0) - duration) - (sy + Math.abs((y.duration || 0) - duration));
-  });
-  const best = usable[0];
+  const tries: Record<string, string>[] = [];
+  if (a) tries.push({ track_name: t, artist_name: a });
+  if (a) tries.push({ q: `${a} ${t}` });
+  tries.push({ q: t }, { track_name: t });
   let result: Lyrics | null = null;
-  if (best?.syncedLyrics) {
-    const lines = parseLrc(best.syncedLyrics);
-    if (lines.length) result = { lines, synced: true };
+  let failed = 0;
+  for (const p of tries) {
+    try {
+      result = build(await query(p, signal), t, duration);
+    } catch (e: any) {
+      if (e?.name === "AbortError") throw e;
+      failed++;
+    }
+    if (result) break;
   }
-  if (!result && best?.plainLyrics) {
-    result = { lines: String(best.plainLyrics).split("\n").map((text) => ({ t: -1, text: text.trim() })), synced: false };
-  }
+  if (!result && failed === tries.length) throw new Error("NETWORK");
   mem.set(key, result);
   try {
     if (result) localStorage.setItem("mm:lyr:" + key, JSON.stringify(result));

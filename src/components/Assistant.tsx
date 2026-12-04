@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Play, Send, X } from "lucide-react";
+import { Pause, Play, Send, X } from "lucide-react";
 import type { Track } from "@/types";
 import { searchTracks, trendingTracks } from "@/lib/api";
 import { usePlayer } from "@/context/PlayerContext";
 import { Cover } from "./Cover";
+import { Equalizer } from "./Equalizer";
 import { greetingFor } from "./Greeting";
 import { cn } from "@/utils/cn";
 
@@ -69,7 +70,7 @@ async function reply(input: string): Promise<Msg> {
 }
 
 export function Assistant() {
-  const { playQueue } = usePlayer();
+  const { playQueue, current, isPlaying, isBuffering, toggle } = usePlayer();
   const [icon, setIcon] = useState(() => {
     try {
       return localStorage.getItem("mm:boticon") || "🎧";
@@ -170,6 +171,18 @@ export function Assistant() {
               <X className="h-5 w-5" />
             </button>
           </div>
+          {current && (
+            <div className="flex items-center gap-3 border-b border-white/10 bg-fuchsia-500/10 px-4 py-2">
+              <Cover track={current} className="h-9 w-9 rounded-lg" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{current.title}</p>
+                <p className="truncate text-xs text-fuchsia-300">{isBuffering ? "Cargando… (tu conexión puede tardar)" : isPlaying ? "Sonando ahora" : "En pausa"}</p>
+              </div>
+              <button onClick={toggle} aria-label={isPlaying ? "Pausar" : "Reproducir"} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20">
+                {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
+              </button>
+            </div>
+          )}
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
             {msgs.map((m, i) => (
               <div key={i} className={cn("flex", m.from === "me" ? "justify-end" : "justify-start")}>
@@ -178,13 +191,13 @@ export function Assistant() {
                   {m.tracks && (
                     <div className="mt-2 space-y-1">
                       {m.tracks.map((t, k) => (
-                        <button key={t.id} onClick={() => playQueue(m.tracks!, k)} className="flex w-full items-center gap-2 rounded-xl bg-black/30 p-1.5 text-left hover:bg-black/50">
+                        <button key={t.id} onClick={() => (current?.id === t.id ? toggle() : playQueue(m.tracks!, k))} className="flex w-full items-center gap-2 rounded-xl bg-black/30 p-1.5 text-left hover:bg-black/50">
                           <Cover track={t} className="h-10 w-10 rounded-lg" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{t.title}</span>
                             <span className="block truncate text-xs text-zinc-400">{t.artist}</span>
                           </span>
-                          <Play className="mr-1 h-4 w-4 shrink-0 fill-current" />
+                          {current?.id === t.id ? isBuffering ? <span className="mr-1 text-[10px] text-fuchsia-300">Cargando…</span> : isPlaying ? <Equalizer /> : <Pause className="mr-1 h-4 w-4 shrink-0 fill-current" /> : <Play className="mr-1 h-4 w-4 shrink-0 fill-current" />}
                         </button>
                       ))}
                       <button onClick={() => playQueue(m.tracks!, 0)} className="mt-1 w-full rounded-full bg-white/10 py-1.5 text-xs font-semibold hover:bg-white/20">

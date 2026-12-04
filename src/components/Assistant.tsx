@@ -86,7 +86,9 @@ export function Assistant() {
   const timer = useRef<number | undefined>(undefined);
   const long = useRef(false);
 
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy, open]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy, open]);
 
   const pick = (i: string) => {
     setIcon(i);

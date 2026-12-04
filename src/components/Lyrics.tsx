@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from "react";
+import { usePlayer } from "@/context/PlayerContext";
+import { fetchLyrics, type Lyrics } from "@/lib/lyrics";
+import { cn } from "@/utils/cn";
+
+export function LyricsPanel() {
+  const { audioRef, current } = usePlayer();
+  const [lyrics, setLyrics] = useState<Lyrics | null>(null);
+  const [status, setStatus] = useState<"loading" | "ok" | "none" | "error">("loading");
+  const [active, setActive] = useState(-1);
+  const box = useRef<HTMLDivElement>(null);
+  const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
+  const id = current?.id;
+
+  useEffect(() => {
+    if (!current) return;
+    setLyrics(null);
+    setActive(-1);
+    setStatus("loading");
+    const ctrl = new AbortController();
+    fetchLyrics(current.title, current.artist, current.duration, ctrl.signal)
+      .then((l) => {
+        setLyrics(l);
+        setStatus(l ? "ok" : "none");
+      })
+      .catch((e) => {
+        if (e.name !== "AbortError") setStatus("error");
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Línea que se está cantando ahora
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a || !lyrics?.synced) return;
+    const upd = () => {
+      const t = a.currentTime + 0.25;
+      let lo = 0;
+      let hi = lyrics.lines.length - 1;
+      let r = -1;
+      while (lo <= hi) {
+        const m = (lo + hi) >> 1;
+        if (lyrics.lines[m].t <= t) {
+          r = m;
+          lo = m + 1;
+        } else hi = m - 1;
+      }
+      setActive(r);
+    };
+    upd();
+    a.addEventListener("timeupdate", upd);
+    a.addEventListener("seeked", upd);
+    return () => {
+      a.removeEventListener("timeupdate", upd);
+      a.removeEventListener("seeked", upd);
+    };
+  }, [audioRef, lyrics]);
+
+  // Mantener la línea activa en el centro
+  useEffect(() => {
+    const el = lineRefs.current[active];
+    const c = box.current;
+    if (!el || !c) return;
+    c.scrollTo({ top: el.offsetTop - c.clientHeight / 2 + el.clientHeight / 2, behavior: "smooth" });
+  }, [active]);
+
+  const msg =
+    status === "loading"
+      ? "Buscando la letra…"
+      : status === "none"
+        ? "No encontramos la letra de esta canción."
+        : status === "error"
+          ? "No se pudo cargar la letra. Revisa tu internet."
+          : "";
+
+  return (
+    <div ref={box} className="relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-3xl bg-black/30 px-5 py-6 backdrop-blur [scrollbar-width:none]">
+      {msg ? (
+        <p className="grid h-full place-items-center text-center text-zinc-400">{msg}</p>
+      ) : (
+        <div className="pb-[40%] pt-[30%]">
+          {lyrics?.lines.map((l, i) => (
+            <p
+              key={i}
+              ref={(el) => {
+                lineRefs.current[i] = el;
+              }}
+              onClick={() => {
+                if (lyrics.synced && audioRef.current && l.t >= 0) audioRef.current.currentTime = l.t;
+              }}
+              className={cn(
+                "origin-left py-1.5 text-2xl font-bold leading-snug transition-all duration-500",
+                !lyrics.synced && "text-lg font-medium text-zinc-200",
+                lyrics.synced && (i === active ? "scale-110 text-white [text-shadow:0_0_18px_rgba(232,121,249,0.9)]" : "scale-100 text-white/35"),
+                !l.text && "min-h-6"
+              )}
+            >
+              {l.text || "♪"}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

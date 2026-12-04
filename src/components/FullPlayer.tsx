@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, Heart, ListMusic, Music2, Save, SkipBack, SkipForward } from "lucide-react";
+import { ChevronDown, Heart, ListMusic, Mic, Music2, Save, SkipBack, SkipForward } from "lucide-react";
 import { usePlayer } from "@/context/PlayerContext";
 import { useLibrary } from "@/context/LibraryContext";
 import { Cover } from "./Cover";
 import { DownloadButton } from "./DownloadButton";
 import { ProgressBar } from "./ProgressBar";
 import { Equalizer } from "./Equalizer";
+import { LyricsPanel } from "./Lyrics";
 import { PlayButton, RepeatButton, ShuffleButton, VolumeControl } from "./PlayerBar";
 import { formatTime } from "@/lib/format";
 import { cn } from "@/utils/cn";
@@ -14,6 +15,7 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
   const { current, queue, index, prev, next, playAt, isPlaying } = usePlayer();
   const { isFavorite, toggleFavorite, saveToDevice } = useLibrary();
   const [showQueue, setShowQueue] = useState(false);
+  const [showLyrics, setShowLyrics] = useState(false);
   if (!current) return null;
   const fav = isFavorite(current.id);
 
@@ -37,9 +39,14 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-400">Reproduciendo</p>
             <p className="text-sm font-medium">{current.genre || "Mi Música"}</p>
           </div>
-          <button onClick={() => setShowQueue((q) => !q)} aria-label="Cola" className={cn("grid h-11 w-11 place-items-center rounded-full backdrop-blur", showQueue ? "bg-fuchsia-500 text-white" : "bg-white/10 hover:bg-white/20")}>
-            <ListMusic className="h-5 w-5" />
-          </button>
+          <div className="flex gap-2">
+            <button onClick={() => { setShowLyrics((v) => !v); setShowQueue(false); }} aria-label="Letras" className={cn("grid h-11 w-11 place-items-center rounded-full backdrop-blur", showLyrics && !showQueue ? "bg-fuchsia-500 text-white" : "bg-white/10 hover:bg-white/20")}>
+              <Mic className="h-5 w-5" />
+            </button>
+            <button onClick={() => { setShowQueue((q) => !q); setShowLyrics(false); }} aria-label="Cola" className={cn("grid h-11 w-11 place-items-center rounded-full backdrop-blur", showQueue ? "bg-fuchsia-500 text-white" : "bg-white/10 hover:bg-white/20")}>
+              <ListMusic className="h-5 w-5" />
+            </button>
+          </div>
         </header>
 
         {showQueue ? (
@@ -56,6 +63,8 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
               </button>
             ))}
           </div>
+        ) : showLyrics ? (
+          <LyricsPanel />
         ) : (
           <div className="flex flex-1 items-center justify-center py-4">
             <div className={cn("w-full max-w-[min(100%,22rem,42vh)] transition-transform duration-700", isPlaying ? "scale-100" : "scale-90")}>

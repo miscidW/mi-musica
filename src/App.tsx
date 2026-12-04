@@ -9,6 +9,8 @@ import { Library } from "@/views/Library";
 import { PlayerBar } from "@/components/PlayerBar";
 import { FullPlayer } from "@/components/FullPlayer";
 import { Toaster } from "@/components/Toaster";
+import { Greeting } from "@/components/Greeting";
+import { Assistant } from "@/components/Assistant";
 import { cn } from "@/utils/cn";
 
 const NAV: { id: Tab; label: string; icon: typeof HomeIcon }[] = [
@@ -87,6 +89,8 @@ function Shell() {
 
       <PlayerBar onExpand={() => setFull(true)} />
       <FullPlayer open={full} onClose={() => setFull(false)} />
+      <Assistant />
+      <Greeting />
       <Toaster />
     </div>
   );

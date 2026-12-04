@@ -15,6 +15,8 @@ function clean(s: string): string {
     .replace(/\(.*?\)|\[.*?\]/g, " ")
     .replace(/\b(official|video|audio|lyrics?|letra|oficial|hd|4k|remaster(ed)?)\b/gi, " ")
     .replace(/\b(feat\.?|ft\.?|con)\b.*$/i, " ")
+    .replace(/\s*-\s*topic\b/gi, " ")
+    .replace(/\bvevo\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

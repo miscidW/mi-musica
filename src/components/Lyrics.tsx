@@ -3,8 +3,17 @@ import { usePlayer } from "@/context/PlayerContext";
 import { fetchLyrics, searchLyrics, type Lyrics } from "@/lib/lyrics";
 import { cn } from "@/utils/cn";
 
-export function LyricsPanel() {
-  const { audioRef, current } = usePlayer();
+interface Src {
+  title: string;
+  artist: string;
+  duration: number;
+  id: string;
+}
+
+// Sin props: usa la canción del reproductor. Con props: usa otra fuente (p. ej. YouTube)
+export function LyricsPanel({ src, getTime, onSeek, className }: { src?: Src; getTime?: () => number; onSeek?: (t: number) => void; className?: string } = {}) {
+  const { audioRef, current: cur } = usePlayer();
+  const current = src ?? cur;
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
   const [status, setStatus] = useState<"loading" | "ok" | "none" | "error">("loading");
   const [active, setActive] = useState(-1);
@@ -49,10 +58,9 @@ export function LyricsPanel() {
 
   // Línea que se está cantando ahora
   useEffect(() => {
-    const a = audioRef.current;
-    if (!a || !lyrics?.synced) return;
+    if (!lyrics?.synced) return;
     const upd = () => {
-      const t = a.currentTime + 0.25;
+      const t = (getTime ? getTime() : audioRef.current?.currentTime || 0) + 0.25;
       let lo = 0;
       let hi = lyrics.lines.length - 1;
       let r = -1;
@@ -63,16 +71,12 @@ export function LyricsPanel() {
           lo = m + 1;
         } else hi = m - 1;
       }
-      setActive(r);
+      setActive((prev) => (prev === r ? prev : r));
     };
     upd();
-    a.addEventListener("timeupdate", upd);
-    a.addEventListener("seeked", upd);
-    return () => {
-      a.removeEventListener("timeupdate", upd);
-      a.removeEventListener("seeked", upd);
-    };
-  }, [audioRef, lyrics]);
+    const iv = setInterval(upd, 250);
+    return () => clearInterval(iv);
+  }, [lyrics]);
 
   // Mantener la línea activa en el centro
   useEffect(() => {
@@ -92,7 +96,7 @@ export function LyricsPanel() {
           : "";
 
   return (
-    <div ref={box} className="relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-3xl bg-black/30 px-5 py-6 backdrop-blur [scrollbar-width:none]">
+    <div ref={box} className={cn("relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-3xl bg-black/30 px-5 py-6 backdrop-blur [scrollbar-width:none]", className)}>
       {msg ? (
         <div className="grid h-full place-items-center text-center">
           <div className="w-full">
@@ -122,7 +126,9 @@ export function LyricsPanel() {
                 lineRefs.current[i] = el;
               }}
               onClick={() => {
-                if (lyrics.synced && audioRef.current && l.t >= 0) audioRef.current.currentTime = l.t;
+                if (!lyrics.synced || l.t < 0) return;
+                if (onSeek) onSeek(l.t);
+                else if (audioRef.current) audioRef.current.currentTime = l.t;
               }}
               className={cn(
                 "origin-left py-1.5 text-2xl font-bold leading-snug transition-all duration-500",

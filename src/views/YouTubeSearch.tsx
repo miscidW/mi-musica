@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Search as SearchIcon } from "lucide-react";
+import { Mic, Play, Search as SearchIcon } from "lucide-react";
 import { getYTKey, loadYouTubeApi, saveYTKey, searchYouTube, type YTVideo } from "@/lib/youtube";
 import { usePlayer } from "@/context/PlayerContext";
 import { RowSkeleton } from "@/components/TrackRow";
+import { LyricsPanel } from "@/components/Lyrics";
 import { Equalizer } from "@/components/Equalizer";
 import { toast } from "@/lib/toast";
 import { cn } from "@/utils/cn";
@@ -28,6 +29,7 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
   const [nowIdx, setNowIdx] = useState(-1);
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [showLyr, setShowLyr] = useState(false);
 
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
@@ -198,6 +200,28 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
       <div className={cn("relative mb-4 overflow-hidden rounded-2xl bg-black", !started && "hidden")} style={{ aspectRatio: "16 / 9" }}>
         <div ref={host} className="absolute inset-0 [&_iframe]:absolute [&_iframe]:inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
       </div>
+
+      {started && nowIdx >= 0 && results[nowIdx] && (
+        <div className="mb-4">
+          <button onClick={() => setShowLyr((v) => !v)} className={cn("flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition", showLyr ? "bg-fuchsia-500 text-white" : "bg-white/10 hover:bg-white/20")}>
+            <Mic className="h-4 w-4" /> {showLyr ? "Ocultar letra" : "Ver letra"}
+          </button>
+          {showLyr && (
+            <LyricsPanel
+              className="!mt-3 h-72 flex-none"
+              src={{ id: results[nowIdx].id, title: results[nowIdx].title, artist: results[nowIdx].channel.replace(/\s*-\s*Topic$|VEVO$/i, ""), duration: 0 }}
+              getTime={() => {
+                try {
+                  return player.current?.getCurrentTime?.() || 0;
+                } catch {
+                  return 0;
+                }
+              }}
+              onSeek={(t) => player.current?.seekTo?.(t, true)}
+            />
+          )}
+        </div>
+      )}
 
       {loading ? (
         <RowSkeleton />

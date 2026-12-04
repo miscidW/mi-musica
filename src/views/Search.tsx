@@ -4,6 +4,7 @@ import type { Track } from "@/types";
 import { searchTracks, trendingTracks } from "@/lib/api";
 import { RowSkeleton, TrackList } from "@/components/TrackRow";
 import { usePlayer } from "@/context/PlayerContext";
+import { DownloadSearch } from "@/views/DownloadSearch";
 import { YouTubeSearch, type YTRequest } from "@/views/YouTubeSearch";
 import { cn } from "@/utils/cn";
 
@@ -37,7 +38,7 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
   const [genre, setGenre] = useState<(typeof GENRES)[number] | null>(null);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [searched, setSearched] = useState("");
-  const [mode, setMode] = useState<"standard" | "youtube">("standard");
+  const [mode, setMode] = useState<"standard" | "youtube" | "download">("standard");
   const [ytReq, setYtReq] = useState<YTRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { playQueue } = usePlayer();
@@ -149,6 +150,7 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
             [
               ["standard", "Estándar"],
               ["youtube", "YouTube"],
+              ["download", "Descargar"],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -161,6 +163,8 @@ export function SearchView({ query, setQuery }: { query: string; setQuery: (q: s
           ))}
         </div>
       </div>
+
+      {mode === "download" && <DownloadSearch query={query} />}
 
       {mode === "youtube" && <YouTubeSearch query={query} request={ytReq} onSubmit={submitYouTube} />}
 

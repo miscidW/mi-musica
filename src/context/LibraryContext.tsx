@@ -16,6 +16,7 @@ interface LibraryCtx {
   getOfflineUrl: (id: string) => Promise<string | null>;
   saveToDevice: (t: Track) => Promise<void>;
   importFiles: (files: File[]) => Promise<void>;
+  downloadToFiles: (t: Track) => Promise<void>;
   totalSize: number;
   ready: boolean;
 }
@@ -231,6 +232,70 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     else toast("No se pudieron guardar los archivos", "error");
   }, []);
 
+  // Descargar una canción y guardarla directamente en "Mis archivos"
+  const downloadToFiles = useCallback(async (t: Track) => {
+    const key = "dl:" + t.id;
+    if (active.current.has(key)) return;
+    active.current.add(key);
+    setProgress((p) => ({ ...p, [key]: 0 }));
+    try {
+      navigator.storage?.persist?.();
+      const res = await fetch(t.streamUrl);
+      if (!res.ok) throw new Error("fallo");
+      const total = Number(res.headers.get("content-length")) || t.duration * 20000 || 4_000_000;
+      const chunks: BlobPart[] = [];
+      let received = 0;
+      let last = 0;
+      if (res.body) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          const pct = Math.min(97, Math.floor((received / total) * 100));
+          if (pct !== last) {
+            last = pct;
+            setProgress((p) => ({ ...p, [key]: pct }));
+          }
+        }
+      } else {
+        const b = await res.blob();
+        chunks.push(b);
+      }
+      const blob = new Blob(chunks, { type: res.headers.get("content-type") || "audio/mpeg" });
+      let art: Blob | undefined;
+      if (t.artwork) {
+        try {
+          const ar = await fetch(t.artwork);
+          if (ar.ok) art = await ar.blob();
+        } catch {
+          /* sin portada */
+        }
+      }
+      const id = `local:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+      const track: Track = { id, title: t.title, artist: t.artist, duration: t.duration, genre: "Mis archivos", streamUrl: "" };
+      const savedAt = Date.now();
+      await saveDownload({ id, track, size: blob.size, savedAt, art }, blob);
+      let artwork: string | undefined;
+      if (art) {
+        artwork = URL.createObjectURL(art);
+        artUrls.current.push(artwork);
+      }
+      setDownloads((prev) => [{ track: { ...track, artwork }, size: blob.size, savedAt }, ...prev]);
+      toast(`“${t.title}” guardada en Mis archivos`, "ok");
+    } catch {
+      toast(`No se pudo descargar “${t.title}”`, "error");
+    } finally {
+      active.current.delete(key);
+      setProgress((p) => {
+        const n = { ...p };
+        delete n[key];
+        return n;
+      });
+    }
+  }, []);
+
   const totalSize = useMemo(() => downloads.reduce((s, d) => s + d.size, 0), [downloads]);
 
   const value = useMemo<LibraryCtx>(
@@ -246,10 +311,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       getOfflineUrl,
       saveToDevice,
       importFiles,
+      downloadToFiles,
       totalSize,
       ready,
     }),
-    [downloads, favorites, progress, downloadedIds, favIds, toggleFavorite, download, remove, getOfflineUrl, saveToDevice, importFiles, totalSize, ready]
+    [downloads, favorites, progress, downloadedIds, favIds, toggleFavorite, download, remove, getOfflineUrl, saveToDevice, importFiles, downloadToFiles, totalSize, ready]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

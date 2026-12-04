@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Download, Loader2 } from "lucide-react";
+import { ArrowDownToLine, Check, Loader2 } from "lucide-react";
 import type { Track } from "@/types";
 import { searchTracks } from "@/lib/api";
 import { useLibrary } from "@/context/LibraryContext";
@@ -90,7 +90,7 @@ export function DownloadSearch({ query }: { query: string }) {
                   </>
                 ) : (
                   <>
-                    <Download className="h-4 w-4" /> Descargar
+                    <ArrowDownToLine className="h-4 w-4" /> Descargar
                   </>
                 )}
               </button>

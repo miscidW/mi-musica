@@ -3,7 +3,10 @@ import type { RepeatMode, Track } from "@/types";
 import { useLibrary } from "./LibraryContext";
 import { toast } from "@/lib/toast";
 
+export interface ExtCtl { play: () => void; pause: () => void; next: () => void; prev: () => void; seek: (t: number) => void; cur: () => number }
+
 interface PlayerCtx {
+  ext: RefObject<ExtCtl | null>;
   audioRef: RefObject<HTMLAudioElement | null>;
   current: Track | null;
   queue: Track[];
@@ -34,6 +37,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const lib = useLibrary();
   const audioRef = useRef<HTMLAudioElement>(null);
   const objUrl = useRef<string | null>(null);
+  const ext = useRef<ExtCtl | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const [index, setIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -241,14 +245,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     };
     const a = () => audioRef.current!;
-    set("play", () => a().play().catch(() => {}));
-    set("pause", () => a().pause());
-    set("previoustrack", () => actions.current.prev());
-    set("nexttrack", () => actions.current.next());
-    set("seekbackward", (d) => actions.current.seek(a().currentTime - (d.seekOffset || 10)));
-    set("seekforward", (d) => actions.current.seek(a().currentTime + (d.seekOffset || 10)));
+    set("play", () => (ext.current ? ext.current.play() : a().play().catch(() => {})));
+    set("pause", () => (ext.current ? ext.current.pause() : a().pause()));
+    set("previoustrack", () => (ext.current ? ext.current.prev() : actions.current.prev()));
+    set("nexttrack", () => (ext.current ? ext.current.next() : actions.current.next()));
+    set("seekbackward", (d) => (ext.current ? ext.current.seek(ext.current.cur() - (d.seekOffset || 10)) : actions.current.seek(a().currentTime - (d.seekOffset || 10))));
+    set("seekforward", (d) => (ext.current ? ext.current.seek(ext.current.cur() + (d.seekOffset || 10)) : actions.current.seek(a().currentTime + (d.seekOffset || 10))));
     set("seekto", (d) => {
-      if (d.seekTime != null) actions.current.seek(d.seekTime);
+      if (d.seekTime != null) (ext.current ? ext.current.seek(d.seekTime) : actions.current.seek(d.seekTime));
     });
     return () => {
       (["play", "pause", "previoustrack", "nexttrack", "seekbackward", "seekforward", "seekto"] as MediaSessionAction[]).forEach((n) => set(n, null));
@@ -279,6 +283,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<PlayerCtx>(
     () => ({
+      ext,
       audioRef,
       current,
       queue,

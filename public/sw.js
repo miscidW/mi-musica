@@ -1,5 +1,5 @@
 // Service worker: permite abrir la app sin conexión (la música descargada vive en IndexedDB)
-const CACHE = "mimusica-shell-v1";
+const CACHE = "mimusica-shell-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

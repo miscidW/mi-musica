@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Play, Search as SearchIcon } from "lucide-react";
 import { getYTKey, loadYouTubeApi, saveYTKey, searchYouTube, type YTVideo } from "@/lib/youtube";
-import { usePlayer } from "@/context/PlayerContext";
+import { usePlayer, type ExtCtl } from "@/context/PlayerContext";
 import { RowSkeleton } from "@/components/TrackRow";
 import { LyricsPanel } from "@/components/Lyrics";
 import { Equalizer } from "@/components/Equalizer";
 import { toast } from "@/lib/toast";
 import { cn } from "@/utils/cn";
+
+// 1 segundo de silencio: mantiene viva la sesión multimedia para que salga la notificación
+const SILENT = (() => {
+  const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+  const w = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+  b.fill(128, 44);
+  let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return "data:audio/wav;base64," + btoa(s);
+})();
 
 export interface YTRequest {
   q: string;
@@ -20,7 +31,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export function YouTubeSearch({ query, request, onSubmit }: { query: string; request: YTRequest | null; onSubmit: () => void }) {
-  const { audioRef } = usePlayer();
+  const { audioRef, ext } = usePlayer();
   const [key, setKey] = useState(getYTKey);
   const [draft, setDraft] = useState("");
   const [results, setResults] = useState<YTVideo[]>([]);
@@ -38,6 +49,34 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
   const idxRef = useRef(-1);
   resultsRef.current = results;
   idxRef.current = nowIdx;
+  const silent = useRef<HTMLAudioElement | null>(null);
+  const shouldPlay = useRef(false);
+  const playIdxRef = useRef<(i: number) => void>(() => {});
+
+  const setSession = (i: number) => {
+    const v = resultsRef.current[i];
+    if (!v || !("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: v.title,
+        artist: v.channel.replace(/\s*-\s*Topic$/i, ""),
+        album: "YouTube · Mi Música",
+        artwork: v.thumb ? [{ src: v.thumb, sizes: "320x180", type: "image/jpeg" }] : [],
+      });
+    } catch { /* sin soporte */ }
+  };
+  const ctl = useRef<ExtCtl>({
+    play: () => { shouldPlay.current = true; player.current?.playVideo?.(); },
+    pause: () => { shouldPlay.current = false; player.current?.pauseVideo?.(); },
+    next: () => { const n = idxRef.current + 1; if (n < resultsRef.current.length) playIdxRef.current(n); },
+    prev: () => {
+      const t = player.current?.getCurrentTime?.() || 0;
+      if (t > 4 || idxRef.current <= 0) player.current?.seekTo?.(0, true);
+      else playIdxRef.current(idxRef.current - 1);
+    },
+    seek: (t) => player.current?.seekTo?.(Math.max(0, t), true),
+    cur: () => player.current?.getCurrentTime?.() || 0,
+  });
 
   // Buscar cuando el usuario pulsa Enter o el botón
   useEffect(() => {
@@ -70,6 +109,11 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
       idxRef.current = i;
       setStarted(true);
       audioRef.current?.pause(); // solo suena una cosa a la vez
+      shouldPlay.current = true;
+      ext.current = ctl.current;
+      setSession(i);
+      if (!silent.current) { silent.current = new Audio(SILENT); silent.current.loop = true; }
+      silent.current.play().catch(() => {});
 
       const advance = () => {
         const n = idxRef.current + 1;
@@ -113,8 +157,14 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
             if (e.data === 1) {
               setPaused(false);
               audioRef.current?.pause();
+              silent.current?.play().catch(() => {});
+              if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
             }
-            if (e.data === 2) setPaused(true);
+            if (e.data === 2) {
+              setPaused(true);
+              if (!document.hidden) shouldPlay.current = false;
+              if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+            }
           },
           onError: () => {
             toast("Este video no se puede reproducir aquí. Pasando al siguiente…", "error");
@@ -126,11 +176,35 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
     [audioRef]
   );
 
+  playIdxRef.current = playIdx;
+
+  // Notificación / pantalla apagada: posición en la notificación y reintento de reproducir
+  useEffect(() => {
+    const id = setInterval(() => {
+      const p = player.current;
+      if (!p || typeof p.getPlayerState !== "function") return;
+      try {
+        const st = p.getPlayerState();
+        if (document.hidden && shouldPlay.current && st !== 1 && st !== 3) p.playVideo();
+        const d = p.getDuration?.() || 0;
+        if ("mediaSession" in navigator && d > 0 && st === 1) navigator.mediaSession.setPositionState({ duration: d, position: Math.min(p.getCurrentTime(), d), playbackRate: 1 });
+      } catch { /* ignorar */ }
+    }, 1000);
+    const vis = () => {
+      if (document.hidden && shouldPlay.current) setTimeout(() => { try { player.current?.playVideo?.(); } catch { /* nada */ } }, 400);
+    };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", vis); };
+  }, []);
+
   // Si empieza la música normal, pausa YouTube
   useEffect(() => {
     const a = audioRef.current;
     if (!a) return;
     const h = () => {
+      shouldPlay.current = false;
+      ext.current = null;
+      silent.current?.pause();
       try {
         player.current?.pauseVideo?.();
       } catch {
@@ -144,6 +218,10 @@ export function YouTubeSearch({ query, request, onSubmit }: { query: string; req
   // Al salir de la búsqueda se cierra el reproductor
   useEffect(
     () => () => {
+      shouldPlay.current = false;
+      ext.current = null;
+      silent.current?.pause();
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
       try {
         player.current?.destroy?.();
       } catch {
